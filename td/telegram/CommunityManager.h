@@ -6,6 +6,7 @@
 //
 #pragma once
 
+#include "td/telegram/ChannelId.h"
 #include "td/telegram/CommunityId.h"
 #include "td/telegram/DialogId.h"
 #include "td/telegram/DialogNotificationSettings.h"
@@ -45,6 +46,9 @@ class CommunityManager final : public Actor {
   CommunityManager &operator=(CommunityManager &&) = delete;
   ~CommunityManager() final;
 
+  // communities are stored as channels with the same identifier
+  static bool is_community_channel_id(ChannelId channel_id);
+
   bool have_community(CommunityId community_id) const;
 
   bool have_community_force(CommunityId community_id, const char *source);
@@ -61,7 +65,9 @@ class CommunityManager final : public Actor {
 
   void reload_community_full(CommunityId community_id, Promise<Unit> &&promise, const char *source);
 
-  void on_get_community_full(telegram_api::object_ptr<telegram_api::communityFull> &&community);
+  void on_get_community_full(CommunityId community_id,
+                             telegram_api::object_ptr<telegram_api::communityFull> &&community,
+                             Promise<Unit> &&promise);
 
   void on_update_community_notify_settings(
       CommunityId community_id, telegram_api::object_ptr<telegram_api::peerNotifySettings> &&peer_notify_settings,
@@ -355,7 +361,7 @@ class CommunityManager final : public Actor {
 
   td_api::object_ptr<td_api::updateCommunity> get_update_unknown_community_object(CommunityId community_id) const;
 
-  td_api::object_ptr<td_api::community> get_community_object(CommunityId Community_id, const Community *c) const;
+  td_api::object_ptr<td_api::community> get_community_object(CommunityId community_id, const Community *c) const;
 
   td_api::object_ptr<td_api::communityFullInfo> get_community_full_info_object(
       CommunityId community_id, const CommunityFull *community_full) const;
