@@ -47,7 +47,7 @@ jobs:
       - name: Set up JDK 27
         uses: actions/setup-java@v4
         with:
-          distribution: 'oracle'
+          distribution: 'temurin'
           java-version: '27'
 
       - name: Set up PHP
