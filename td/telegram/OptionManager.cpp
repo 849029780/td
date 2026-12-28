@@ -959,6 +959,9 @@ void OptionManager::set_option(const string &name, td_api::object_ptr<td_api::Op
       }
       break;
     case 'd':
+      if (set_boolean_option("disable_history_preload")) {
+        return;
+      }
       if (set_boolean_option("disable_minithumbnails")) {
         return;
       }
@@ -1053,7 +1056,10 @@ void OptionManager::set_option(const string &name, td_api::object_ptr<td_api::Op
       }
       break;
     case 'm':
-      if (set_integer_option("message_unload_delay", 60, 86400)) {
+      if (set_integer_option("message_unload_delay", 5, 86400)) {
+        return;
+      }
+      if (set_integer_option("max_cached_messages_per_dialog", 0, 1000000)) {
         return;
       }
       break;

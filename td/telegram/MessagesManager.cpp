@@ -8736,6 +8736,16 @@ vector<MessageId> MessagesManager::find_dialog_messages(const Dialog *d,
 
 vector<MessageId> MessagesManager::find_unloadable_messages(const Dialog *d, int32 unload_before_date,
                                                             bool &has_left_to_unload_messages) const {
+  auto max_cached_messages_opt = G()->get_option_integer("max_cached_messages_per_dialog", 0);
+  size_t max_cached_messages = max_cached_messages_opt > 0 ? static_cast<size_t>(max_cached_messages_opt) : 0;
+  size_t excess_count = 0;
+  if (max_cached_messages > 0) {
+    size_t total_messages = d->messages.calc_size();
+    if (total_messages > max_cached_messages) {
+      excess_count = total_messages - max_cached_messages;
+    }
+  }
+
   vector<MessageId> message_ids;
   for (auto it = d->message_lru_list.next; it != &d->message_lru_list; it = it->next) {
     if (message_ids.size() >= MAX_UNLOADED_MESSAGES) {
@@ -8743,14 +8753,15 @@ vector<MessageId> MessagesManager::find_unloadable_messages(const Dialog *d, int
       break;
     }
     const auto *m = static_cast<const Message *>(it);
+    bool force_unload_by_cap = message_ids.size() < excess_count;
     if (can_unload_message(d, m)) {
-      if (m->last_access_date <= unload_before_date) {
+      if (force_unload_by_cap || m->last_access_date <= unload_before_date) {
         message_ids.push_back(m->message_id);
       } else {
         has_left_to_unload_messages = true;
       }
     }
-    if (has_left_to_unload_messages && m->date > unload_before_date) {
+    if (!force_unload_by_cap && has_left_to_unload_messages && m->date > unload_before_date) {
       // we aren't interested in unloading too new messages
       break;
     }
@@ -8813,6 +8824,9 @@ double MessagesManager::get_next_unload_dialog_delay(Dialog *d) const {
     d->unload_dialog_delay_seed = Random::fast(1, 1000000000);
   }
   auto delay = get_unload_dialog_delay() / 4;
+  if (delay < 1) {
+    delay = 1;
+  }
   return delay + delay * 1e-9 * d->unload_dialog_delay_seed;
 }
 
@@ -17780,8 +17794,10 @@ tl_object_ptr<td_api::messages> MessagesManager::get_dialog_history(DialogId dia
   if (!message_ids.empty()) {
     // maybe need some messages
     CHECK(offset == 0);
-    preload_newer_messages(d, message_ids[0]);
-    preload_older_messages(d, message_ids.back());
+    if (!G()->get_option_boolean("disable_history_preload", false)) {
+      preload_newer_messages(d, message_ids[0]);
+      preload_older_messages(d, message_ids.back());
+    }
   } else if (limit > 0 && left_tries != 0 && !(d->is_empty && d->have_full_history && left_tries < 3)) {
     // there can be more messages in the database or on the server, need to load them
     send_closure_later(actor_id(this), &MessagesManager::load_messages, dialog_id, from_message_id, offset, limit,
